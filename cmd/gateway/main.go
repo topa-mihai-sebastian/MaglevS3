@@ -1,17 +1,26 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
+	"sync"
+
+	"github.com/topa-mihai-sebastian/MaglevS3/internal/chunker"
+	"github.com/topa-mihai-sebastian/MaglevS3/internal/storage"
 )
 
 type Server struct {
-	hostname string
+	hostname  string
+	store     storage.Storage
+	mu        sync.Mutex
+	manifests map[string][][32]byte
+	refcount  map[[32]byte]int
 }
-
-const chunckSize = 4 << 20
 
 func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "hello from %s\n", s.hostname)
@@ -31,7 +40,41 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	fmt.Fprintf(w, "upload %s\n", name)
+	var hashes [][32]byte
+
+	err := chunker.Split(r.Body, func(c chunker.Chunk) error {
+		exists, err := s.store.Has(c.Hash)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			err := s.store.Put(c.Hash, c.Data)
+			if err != nil {
+				return err
+			}
+		}
+		hashes = append(hashes, c.Hash)
+		return nil
+	})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	s.mu.Lock()
+	if old, ok := s.manifests[name]; ok {
+		for _, h := range old {
+			s.refcount[h]--
+		}
+	}
+	s.manifests[name] = hashes
+	for _, h := range hashes {
+		s.refcount[h]++
+	}
+	s.mu.Unlock()
+
+	w.WriteHeader(http.StatusCreated)
+	fmt.Fprintf(w, "%s: %d chunks\n", name, len(hashes))
 }
 
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +82,29 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	fmt.Fprintf(w, "download %s\n", name)
+	s.mu.Lock()
+	hashes, ok := s.manifests[name]
+	s.mu.Unlock()
+
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	for _, h := range hashes {
+		data, err := s.store.Get(h)
+		if err != nil {
+			log.Printf("download %s: get chunk %x: %v", name, h, err)
+			return
+		}
+		if sha256.Sum256(data) != h {
+			log.Printf("download %s: corrupt chunk %x", name, h)
+			return
+		}
+		if _, err := w.Write(data); err != nil {
+			return
+		}
+	}
 }
 
 func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request) {
@@ -47,11 +112,28 @@ func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	fmt.Fprintf(w, "delete %s\n", name)
+	s.mu.Lock()
+	hashes, ok := s.manifests[name]
+	if !ok {
+		s.mu.Unlock()
+		http.NotFound(w, r)
+		return
+	}
+	delete(s.manifests, name)
+	for _, h := range hashes {
+		s.refcount[h]--
+	}
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintln(w, "list files")
+	s.mu.Lock()
+	names := slices.Sorted(maps.Keys(s.manifests))
+	s.mu.Unlock()
+	for _, n := range names {
+		fmt.Fprintln(w, n)
+	}
 }
 
 func main() {
@@ -61,7 +143,11 @@ func main() {
 	}
 
 	hostname, _ := os.Hostname()
-	s := &Server{hostname: hostname}
+	s := &Server{hostname: hostname,
+		store:     storage.NewLocalStorage("data"),
+		manifests: make(map[string][][32]byte),
+		refcount:  make(map[[32]byte]int),
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /hello", s.hello)
