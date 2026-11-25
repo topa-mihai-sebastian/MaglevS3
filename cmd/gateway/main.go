@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"sync"
 
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/chunker"
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/db"
@@ -15,12 +14,9 @@ import (
 )
 
 type Server struct {
-	hostname  string
-	store     storage.Storage
-	mu        sync.Mutex
-	manifests map[string][][32]byte
-	refcount  map[[32]byte]int
-	db *gorm.DB
+	hostname string
+	store    storage.Storage
+	db       *gorm.DB
 }
 
 func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
@@ -62,17 +58,11 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.mu.Lock()
-	if old, ok := s.manifests[name]; ok {
-		for _, h := range old {
-			s.refcount[h]--
-		}
+	err = db.SaveUpload(s.db, name, hashes)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	s.manifests[name] = hashes
-	for _, h := range hashes {
-		s.refcount[h]++
-	}
-	s.mu.Unlock()
 
 	w.WriteHeader(http.StatusCreated)
 	fmt.Fprintf(w, "%s: %d chunks\n", name, len(hashes))
@@ -83,11 +73,15 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.mu.Lock()
-	hashes, ok := s.manifests[name]
-	s.mu.Unlock()
 
-	if !ok {
+	hashes, found, err := db.GetManifest(s.db, name)
+
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if !found {
 		http.NotFound(w, r)
 		return
 	}
@@ -113,18 +107,16 @@ func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.mu.Lock()
-	hashes, ok := s.manifests[name]
-	if !ok {
-		s.mu.Unlock()
+	found, err := db.DeleteFile(s.db, name)
+
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !found {
 		http.NotFound(w, r)
 		return
 	}
-	delete(s.manifests, name)
-	for _, h := range hashes {
-		s.refcount[h]--
-	}
-	s.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -157,10 +149,8 @@ func main() {
 	}
 	s := &Server{
 		hostname: hostname,
-		store:     storage.NewLocalStorage("data"),
-		manifests: make(map[string][][32]byte),
-		refcount:  make(map[[32]byte]int),
-		db: conn,
+		store:    storage.NewLocalStorage("data"),
+		db:       conn,
 	}
 
 	mux := http.NewServeMux()
