@@ -2,6 +2,7 @@ package chunker
 
 import (
 	"crypto/sha256"
+	"errors"
 	"io"
 )
 
@@ -25,7 +26,7 @@ func Split(r io.Reader, onChunk func(c Chunk) error) error {
 			if err := onChunk(c); err != nil {
 				return err
 			}
-		} else if err == io.ErrUnexpectedEOF {
+		} else if errors.Is(err, io.ErrUnexpectedEOF) {
 			// ultima bucata a fost mai mica de 4mb
 			hash := sha256.Sum256(buf[:n])
 			c := Chunk{hash, buf[:n]}

@@ -4,14 +4,14 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"log"
-	"maps"
 	"net/http"
 	"os"
-	"slices"
 	"sync"
 
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/chunker"
+	"github.com/topa-mihai-sebastian/MaglevS3/internal/db"
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/storage"
+	"gorm.io/gorm"
 )
 
 type Server struct {
@@ -20,6 +20,7 @@ type Server struct {
 	mu        sync.Mutex
 	manifests map[string][][32]byte
 	refcount  map[[32]byte]int
+	db *gorm.DB
 }
 
 func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
@@ -128,9 +129,11 @@ func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	names := slices.Sorted(maps.Keys(s.manifests))
-	s.mu.Unlock()
+	names, err := db.ListFiles(s.db)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	for _, n := range names {
 		fmt.Fprintln(w, n)
 	}
@@ -143,10 +146,21 @@ func main() {
 	}
 
 	hostname, _ := os.Hostname()
-	s := &Server{hostname: hostname,
+
+	dsn := os.Getenv("POSTGRES_DSN")
+	if dsn == "" {
+		dsn = "host=localhost user=maglev password=maglev dbname=maglev port=5432 sslmode=disable"
+	}
+	conn, err := db.Open(dsn)
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := &Server{
+		hostname: hostname,
 		store:     storage.NewLocalStorage("data"),
 		manifests: make(map[string][][32]byte),
 		refcount:  make(map[[32]byte]int),
+		db: conn,
 	}
 
 	mux := http.NewServeMux()
