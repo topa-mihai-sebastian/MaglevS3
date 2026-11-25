@@ -1,0 +1,10 @@
+bin/
+*.exe
+*.test
+*.out
+.env
+deploy/secrets/
+data/
+.idea/
+.vscode/
+.DS_Store

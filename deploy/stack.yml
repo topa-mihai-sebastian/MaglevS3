@@ -1,0 +1,78 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: maglev
+      POSTGRES_DB: maglev
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../migrations:/docker-entrypoint-initdb.d:ro
+    networks:
+      - maglev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maglev -d maglev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no",
+               "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    networks:
+      - maglev
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 384M
+
+  gateway:
+    image: maglev/gateway:dev
+    environment:
+      HTTP_ADDR: ":8080"
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: maglev
+      POSTGRES_DB: maglev
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      REDIS_ADDR: redis:6379
+    secrets:
+      - postgres_password
+    ports:
+      - "8080:8080"
+    networks:
+      - maglev
+    deploy:
+      replicas: 3
+      update_config:
+        parallelism: 1
+        delay: 5s
+      restart_policy:
+        condition: on-failure
+
+networks:
+  maglev:
+    driver: overlay
+    attachable: true
+
+volumes:
+  postgres_data:
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password.txt
