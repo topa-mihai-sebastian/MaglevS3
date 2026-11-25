@@ -139,6 +139,11 @@ func main() {
 
 	hostname, _ := os.Hostname()
 
+	node := os.Getenv("STORAGE_NODE")
+	if node == "" {
+		node = "http://localhost:9000"
+	}
+
 	dsn := os.Getenv("POSTGRES_DSN")
 	if dsn == "" {
 		dsn = "host=localhost user=maglev password=maglev dbname=maglev port=5432 sslmode=disable"
@@ -149,7 +154,7 @@ func main() {
 	}
 	s := &Server{
 		hostname: hostname,
-		store:    storage.NewLocalStorage("data"),
+		store:    storage.NewRemoteStorage(node),
 		db:       conn,
 	}
 
