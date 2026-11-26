@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/db"
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/storage"
@@ -17,14 +18,18 @@ func main() {
 
 	hostname, _ := os.Hostname()
 
-	node := os.Getenv("STORAGE_NODE")
-	if node == "" {
-		node = "http://localhost:9000"
+	nodes := os.Getenv("STORAGE_NODES")
+	if nodes == "" {
+		nodes = "http://localhost:9001,http://localhost:9002,http://localhost:9003"
 	}
 
 	dsn := os.Getenv("POSTGRES_DSN")
 	if dsn == "" {
 		dsn = "host=localhost user=maglev password=maglev dbname=maglev port=5432 sslmode=disable"
+	}
+	var replicas []storage.Storage
+	for _, u := range strings.Split(nodes, ",") {
+		replicas = append(replicas, storage.NewRemoteStorage(u))
 	}
 	conn, err := db.Open(dsn)
 	if err != nil {
@@ -32,7 +37,7 @@ func main() {
 	}
 	s := &Server{
 		hostname: hostname,
-		store:    storage.NewRemoteStorage(node),
+		store:    storage.NewReplicatedStorage(replicas),
 		db:       conn,
 	}
 
