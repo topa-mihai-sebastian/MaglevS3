@@ -1,6 +1,9 @@
 package maglev
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestBalanced(t *testing.T) {
 	tbl := New([]string{"node-a", "node-b", "node-c", "node-d"})
@@ -37,6 +40,24 @@ func TestReplicasDistinct(t *testing.T) {
 				t.Fatalf("key %d: duplicate %s in %v", key, node, r)
 			}
 			seen[node] = true
+		}
+	}
+}
+
+func TestReplicasBalanced(t *testing.T) {
+	tbl := New([]string{"node-a", "node-b", "node-c", "node-d"})
+	counts := map[string]int{}
+	for k := 0; k < TableSize; k++ {
+		for _, n := range tbl.Replicas(uint64(k), 3) {
+			counts[n]++
+		}
+	}
+	// pentru fiecare nod vrem 3 / 4 din chei
+	want := TableSize * 3 / 4
+	for _, n := range tbl.nodes {
+		diff := math.Abs(float64(counts[n] - want))
+		if diff > 0.05*float64(want) {
+			t.Errorf("%s in %d keys, want ~%d", n, counts[n], want)
 		}
 	}
 }

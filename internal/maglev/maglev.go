@@ -85,11 +85,11 @@ func (t *Table) Replicas(key uint64, n int) []string {
 	result := make([]string, 0, n)
 	seen := make([]bool, len(t.nodes))
 
-	for k := key % TableSize; len(result) < n; k = (k + 1) % TableSize {
-		i := t.slots[k]
+	for a := 0; len(result) < n; a++ {
+		i := t.slots[probe(key, a) % TableSize]
 		if !seen[i] {
-			seen[i] = true
 			result = append(result, t.nodes[i])
+			seen[i] = true
 		}
 	}
 	return result
@@ -98,5 +98,11 @@ func (t *Table) Replicas(key uint64, n int) []string {
 func ShardKey(shard int) uint64 {
 	h := fnv.New64a()
 	h.Write([]byte(fmt.Sprintf("shard-%03d", shard)))
+	return h.Sum64()
+}
+
+func probe(key uint64, a int) uint64 {
+	h := fnv.New64a()
+	fmt.Fprintf(h, "%d/%d", a, key)
 	return h.Sum64()
 }
