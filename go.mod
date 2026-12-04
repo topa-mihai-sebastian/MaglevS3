@@ -3,6 +3,7 @@ module github.com/topa-mihai-sebastian/MaglevS3
 go 1.27.3
 
 require (
+	github.com/lib/pq v1.12.3
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/gorm v1.31.2
 )

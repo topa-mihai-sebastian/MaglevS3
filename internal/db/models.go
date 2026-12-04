@@ -2,6 +2,7 @@ package db
 
 import (
 	"time"
+	"github.com/lib/pq"
 )
 
 type File struct {
@@ -25,4 +26,20 @@ type Manifest struct {
 	Version   int   `gorm:"primaryKey"`
 	Idx       int   `gorm:"primaryKey"`
 	ChunkHash []byte
+}
+
+type Node struct {
+	ID int64 `gorm:"primaryKey"`
+	Name string
+	URL string
+	Status string
+}
+
+type ShardMap struct {
+	ShardID int16 `gorm:"primaryKey;autoIncrement:false"`
+	Nodes pq.StringArray `gorm:"type:text[]"`
+}
+
+func (ShardMap) TableName() string {
+	return "shard_map"
 }
