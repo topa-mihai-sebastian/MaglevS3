@@ -1,8 +1,8 @@
 package db
 
 import (
-	"time"
 	"github.com/lib/pq"
+	"time"
 )
 
 type File struct {
@@ -29,15 +29,15 @@ type Manifest struct {
 }
 
 type Node struct {
-	ID int64 `gorm:"primaryKey"`
-	Name string
-	URL string
+	ID     int64 `gorm:"primaryKey"`
+	Name   string
+	URL    string
 	Status string
 }
 
 type ShardMap struct {
-	ShardID int16 `gorm:"primaryKey;autoIncrement:false"`
-	Nodes pq.StringArray `gorm:"type:text[]"`
+	ShardID int16          `gorm:"primaryKey;autoIncrement:false"`
+	Nodes   pq.StringArray `gorm:"type:text[]"`
 }
 
 func (ShardMap) TableName() string {

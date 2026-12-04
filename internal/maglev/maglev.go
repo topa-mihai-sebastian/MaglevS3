@@ -1,6 +1,7 @@
 package maglev
 
 import (
+	"fmt"
 	"hash/fnv"
 	"slices"
 	"sort"
@@ -92,4 +93,10 @@ func (t *Table) Replicas(key uint64, n int) []string {
 		}
 	}
 	return result
+}
+
+func ShardKey(shard int) uint64 {
+	h := fnv.New64a()
+	h.Write([]byte(fmt.Sprintf("shard-%03d", shard)))
+	return h.Sum64()
 }
