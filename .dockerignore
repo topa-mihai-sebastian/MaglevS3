@@ -1,0 +1,12 @@
+.git
+.env
+.idea/
+.vscode/
+.DS_Store
+docs/
+deploy/secrets/
+node-data/
+node-*/
+data/
+bin/
+*.swp

@@ -1,0 +1,140 @@
+{
+  "info": {
+    "name": "MaglevS3",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "file", "value": "test10mb.bin" }
+  ],
+  "item": [
+    {
+      "name": "01 hello",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Connection", "value": "close" }],
+        "url": "{{baseUrl}}/hello"
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.test(\"raspunde un gateway\", () => pm.expect(pm.response.text()).to.match(/^hello from \\w{12}/));"
+      ] } }]
+    },
+    {
+      "name": "02 upload 10MB",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/files/{{file}}",
+        "body": { "mode": "file", "file": { "src": "/Users/sebitopa/Projects/AN4/sem1/scd/MaglevS3/test_files/test10mb.bin" } }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"201\", () => pm.response.to.have.status(201));",
+        "pm.test(\"3 chunks\", () => pm.expect(pm.response.text()).to.include(\"3 chunks\"));"
+      ] } }]
+    },
+    {
+      "name": "03 list",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.test(\"fisierul apare in lista\", () =>",
+        "    pm.expect(pm.response.text().split(\"\\n\")).to.include(pm.collectionVariables.get(\"file\")));"
+      ] } }]
+    },
+    {
+      "name": "04 download 10MB",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files/{{file}}" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.test(\"10MB primiti\", () => pm.expect(pm.response.stream.length).to.eql(10485760));"
+      ] } }]
+    },
+    {
+      "name": "05 dedup: acelasi continut, alt nume",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/files/copie.bin",
+        "body": { "mode": "file", "file": { "src": "/Users/sebitopa/Projects/AN4/sem1/scd/MaglevS3/test_files/test10mb.bin" } }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"201\", () => pm.response.to.have.status(201));",
+        "pm.test(\"3 chunks\", () => pm.expect(pm.response.text()).to.include(\"3 chunks\"));"
+      ] } }]
+    },
+    {
+      "name": "06 versiune noua 13MB",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/files/{{file}}",
+        "body": { "mode": "file", "file": { "src": "/Users/sebitopa/Projects/AN4/sem1/scd/MaglevS3/test_files/test13mb.bin" } }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"201\", () => pm.response.to.have.status(201));",
+        "pm.test(\"4 chunks\", () => pm.expect(pm.response.text()).to.include(\"4 chunks\"));"
+      ] } }]
+    },
+    {
+      "name": "07 download versiunea noua",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files/{{file}}" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.test(\"13MB primiti\", () => pm.expect(pm.response.stream.length).to.eql(13631488));"
+      ] } }]
+    },
+    {
+      "name": "08 upload 16MB",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/files/test16mb.bin",
+        "body": { "mode": "file", "file": { "src": "/Users/sebitopa/Projects/AN4/sem1/scd/MaglevS3/test_files/test16mb.bin" } }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"201\", () => pm.response.to.have.status(201));",
+        "pm.test(\"exact 4 chunks\", () => pm.expect(pm.response.text()).to.include(\"4 chunks\"));"
+      ] } }]
+    },
+    {
+      "name": "09 download 16MB",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files/test16mb.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.test(\"16MB primiti\", () => pm.expect(pm.response.stream.length).to.eql(16777216));"
+      ] } }]
+    },
+    {
+      "name": "10 delete",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/files/{{file}}" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"204\", () => pm.response.to.have.status(204));"
+      ] } }]
+    },
+    {
+      "name": "11 download dupa delete",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files/{{file}}" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"404\", () => pm.response.to.have.status(404));"
+      ] } }]
+    },
+    {
+      "name": "12 delete inexistent",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/files/nu-exista.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"404\", () => pm.response.to.have.status(404));"
+      ] } }]
+    },
+    {
+      "name": "13 cleanup copie.bin",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/files/copie.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"204\", () => pm.response.to.have.status(204));"
+      ] } }]
+    },
+    {
+      "name": "14 cleanup test16mb.bin",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/files/test16mb.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"204\", () => pm.response.to.have.status(204));"
+      ] } }]
+    }
+  ]
+}

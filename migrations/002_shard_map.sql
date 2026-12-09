@@ -11,6 +11,8 @@ CREATE table shard_map (
 );
 
 INSERT INTO nodes (name, url) VALUES
-    ('node-a', 'http://localhost:9001'),
-    ('node-b', 'http://localhost:9002'),
-    ('node-c', 'http://localhost:9003');
+    ('node-a', 'http://storage-a:9000'),
+    ('node-b', 'http://storage-b:9000'),
+    ('node-c', 'http://storage-c:9000'),
+    ('node-d', 'http://storage-d:9000'),
+    ('node-e', 'http://storage-e:9000');

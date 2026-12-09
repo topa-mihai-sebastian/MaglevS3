@@ -1,14 +1,26 @@
 version: "3.8"
 
+x-dsn: &dsn "host=postgres user=maglev password=${POSTGRES_PASSWORD:-maglev} dbname=maglev port=5432 sslmode=disable"
+
+x-storage: &storage
+  image: maglev/storagenode:dev
+  environment:
+    HTTP_ADDR: ":9000"
+    DATA_DIR: /data
+  networks:
+    - maglev
+  deploy:
+    replicas: 1
+    restart_policy:
+      condition: on-failure
+
 services:
   postgres:
     image: postgres:17
     environment:
       POSTGRES_USER: maglev
       POSTGRES_DB: maglev
-      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-    secrets:
-      - postgres_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-maglev}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ../migrations:/docker-entrypoint-initdb.d:ro
@@ -42,17 +54,49 @@ services:
         limits:
           memory: 384M
 
+  storage-a:
+    <<: *storage
+    volumes:
+      - storage_a:/data
+
+  storage-b:
+    <<: *storage
+    volumes:
+      - storage_b:/data
+
+  storage-c:
+    <<: *storage
+    volumes:
+      - storage_c:/data
+
+  storage-d:
+    <<: *storage
+    volumes:
+      - storage_d:/data
+
+  storage-e:
+    <<: *storage
+    volumes:
+      - storage_e:/data
+
+  rebalancer:
+    image: maglev/rebalancer:dev
+    environment:
+      POSTGRES_DSN: *dsn
+    networks:
+      - maglev
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+
   gateway:
     image: maglev/gateway:dev
     environment:
       HTTP_ADDR: ":8080"
-      POSTGRES_HOST: postgres
-      POSTGRES_USER: maglev
-      POSTGRES_DB: maglev
-      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_DSN: *dsn
       REDIS_ADDR: redis:6379
-    secrets:
-      - postgres_password
     ports:
       - "8080:8080"
     networks:
@@ -64,6 +108,7 @@ services:
         delay: 5s
       restart_policy:
         condition: on-failure
+        delay: 5s
 
 networks:
   maglev:
@@ -72,7 +117,8 @@ networks:
 
 volumes:
   postgres_data:
-
-secrets:
-  postgres_password:
-    file: ./secrets/postgres_password.txt
+  storage_a:
+  storage_b:
+  storage_c:
+  storage_d:
+  storage_e:
