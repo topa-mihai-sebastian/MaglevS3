@@ -51,7 +51,7 @@ func main() {
 	}
 
 	// asta este practic o optimizare pentru a nu muta toate cele 3 replici * 256 sharduri
-	log.Printf("%d of %d copies to move", moved, 256 * 3)
+	log.Printf("%d of %d copies to move", moved, 256*3)
 	if *dryRun {
 		return
 	}
@@ -63,7 +63,7 @@ func main() {
 	log.Printf("shard map saved: %d shards, %d nodes", len(shards), len(names))
 }
 
-func diff(old, cur[]string) (added, removed []string) {
+func diff(old, cur []string) (added, removed []string) {
 	inOld := map[string]bool{}
 	inCur := map[string]bool{}
 

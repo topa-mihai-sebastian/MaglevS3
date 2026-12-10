@@ -86,7 +86,7 @@ func (t *Table) Replicas(key uint64, n int) []string {
 	seen := make([]bool, len(t.nodes))
 
 	for a := 0; len(result) < n; a++ {
-		i := t.slots[probe(key, a) % TableSize]
+		i := t.slots[probe(key, a)%TableSize]
 		if !seen[i] {
 			result = append(result, t.nodes[i])
 			seen[i] = true

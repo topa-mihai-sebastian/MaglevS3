@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/topa-mihai-sebastian/MaglevS3/internal/auth"
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/db"
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/storage"
 )
@@ -16,6 +17,16 @@ func main() {
 	}
 
 	hostname, _ := os.Hostname()
+	issuer := os.Getenv("KEYCLOAK_ISSUER")
+	if issuer == "" {
+		issuer = "http://localhost:8180/realms/maglev"
+	}
+
+	jwksURL := os.Getenv("KEYCLOAK_JWKS_URL")
+	if jwksURL == "" {
+		jwksURL =
+			"http://localhost:8180/realms/maglev/protocol/openid-connect/certs"
+	}
 
 	dsn := os.Getenv("POSTGRES_DSN")
 	if dsn == "" {
@@ -46,6 +57,7 @@ func main() {
 		hostname: hostname,
 		store:    store,
 		db:       conn,
+		auth:     auth.NewVerifier(issuer, jwksURL),
 	}
 
 	mux := http.NewServeMux()

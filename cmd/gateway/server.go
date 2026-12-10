@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/topa-mihai-sebastian/MaglevS3/internal/auth"
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/chunker"
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/db"
 	"github.com/topa-mihai-sebastian/MaglevS3/internal/storage"
@@ -16,6 +17,21 @@ type Server struct {
 	hostname string
 	store    storage.Storage
 	db       *gorm.DB
+	auth     *auth.Verifier
+}
+
+func (s *Server) currentUser(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	u, err := s.auth.UserFromRequest(r)
+	if err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return 0, false
+	}
+	id, err := db.EnsureUser(s.db, u.ID, u.Username)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return 0, false
+	}
+	return id, true
 }
 
 func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
@@ -32,6 +48,10 @@ func fileName(w http.ResponseWriter, r *http.Request) (string, bool) {
 }
 
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
+	ownerID, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
 	name, ok := fileName(w, r)
 	if !ok {
 		return
@@ -57,7 +77,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = db.SaveUpload(s.db, name, hashes)
+	err = db.SaveUpload(s.db, ownerID, name, hashes)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -68,12 +88,16 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
+	ownerID, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
 	name, ok := fileName(w, r)
 	if !ok {
 		return
 	}
 
-	hashes, found, err := db.GetManifest(s.db, name)
+	hashes, found, err := db.GetManifest(s.db, ownerID, name)
 
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -102,11 +126,15 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request) {
+	ownerID, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
 	name, ok := fileName(w, r)
 	if !ok {
 		return
 	}
-	found, err := db.DeleteFile(s.db, name)
+	found, err := db.DeleteFile(s.db, ownerID, name)
 
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -120,7 +148,11 @@ func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
-	names, err := db.ListFiles(s.db)
+	ownerID, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
+	names, err := db.ListFiles(s.db, ownerID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
