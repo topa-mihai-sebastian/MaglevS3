@@ -66,6 +66,9 @@ func main() {
 	mux.HandleFunc("GET /files/{name}", s.download)
 	mux.HandleFunc("DELETE /files/{name}", s.deleteFile)
 	mux.HandleFunc("GET /files", s.listFiles)
+	mux.HandleFunc("GET /files/{name}/chunks", s.getChunks)
+	// admin only
+	mux.HandleFunc("GET /shards", s.getShards)
 
 	log.Printf("listening on %s", addr)
 	log.Fatal(http.ListenAndServe(addr, mux))

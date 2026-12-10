@@ -2,6 +2,8 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -160,4 +162,90 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 	for _, n := range names {
 		fmt.Fprintln(w, n)
 	}
+}
+
+func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
+	u, err := s.auth.UserFromRequest(r)
+	if err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return false
+	}
+	if !u.IsAdmin() {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+type shardsResponse struct {
+	PerNode map[string]int `json:"per_node"`
+	Shards  [][]string     `json:"shards"`
+}
+
+func (s *Server) getShards(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+
+	shards, err := db.LoadShardMap(s.db)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	perNode := map[string]int{}
+	for _, nodes := range shards {
+		for _, n := range nodes {
+			perNode[n]++
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(shardsResponse{PerNode: perNode, Shards: shards})
+}
+
+type chunkInfo struct {
+	Idx   int      `json:"idx"`
+	Hash  string   `json:"hash"`
+	Shard int      `json:"shard"`
+	Nodes []string `json:"nodes"`
+}
+
+func (s *Server) getChunks(w http.ResponseWriter, r *http.Request) {
+	ownerID, ok := s.currentUser(w, r)
+	if !ok {
+		return
+	}
+	name, ok := fileName(w, r)
+	if !ok {
+		return
+	}
+
+	hashes, found, err := db.GetManifest(s.db, ownerID, name)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	shards, err := db.LoadShardMap(s.db)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	var result []chunkInfo
+	for i, h := range hashes {
+		result = append(result, chunkInfo{
+			Idx:   i,
+			Hash:  hex.EncodeToString(h[:]),
+			Shard: int(h[0]),
+			Nodes: shards[h[0]],
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(result)
 }

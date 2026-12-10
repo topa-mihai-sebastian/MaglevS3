@@ -3,11 +3,36 @@
     "name": "MaglevS3",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8080" },
-    { "key": "file", "value": "test10mb.bin" }
+    { "key": "tokenUrl", "value": "http://localhost:8180/realms/maglev/protocol/openid-connect/token" },
+    { "key": "file", "value": "test10mb.bin" },
+    { "key": "token", "value": "" },
+    { "key": "shardMap", "value": "" }
   ],
   "item": [
+    {
+      "name": "00 login alice",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{tokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "maglev-cli" },
+          { "key": "username", "value": "alice" },
+          { "key": "password", "value": "alice" }
+        ] }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set(\"token\", pm.response.json().access_token);"
+      ] } }]
+    },
     {
       "name": "01 hello",
       "request": {
@@ -132,6 +157,256 @@
     {
       "name": "14 cleanup test16mb.bin",
       "request": { "method": "DELETE", "url": "{{baseUrl}}/files/test16mb.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"204\", () => pm.response.to.have.status(204));"
+      ] } }]
+    },
+    {
+      "name": "15 list fara token",
+      "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/files" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"401\", () => pm.response.to.have.status(401));"
+      ] } }]
+    },
+    {
+      "name": "16 list cu token invalid",
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "token-inventat", "type": "string" }] },
+        "method": "GET",
+        "url": "{{baseUrl}}/files"
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"401\", () => pm.response.to.have.status(401));"
+      ] } }]
+    },
+    {
+      "name": "17 alice urca izolare.bin (10MB)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/files/izolare.bin",
+        "body": { "mode": "file", "file": { "src": "/Users/sebitopa/Projects/AN4/sem1/scd/MaglevS3/test_files/test10mb.bin" } }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"201\", () => pm.response.to.have.status(201));"
+      ] } }]
+    },
+    {
+      "name": "18 login admin1",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{tokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "maglev-cli" },
+          { "key": "username", "value": "admin1" },
+          { "key": "password", "value": "admin1" }
+        ] }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set(\"token\", pm.response.json().access_token);"
+      ] } }]
+    },
+    {
+      "name": "19 admin1 nu vede fisierul lui alice",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.test(\"izolare.bin nu apare\", () => pm.expect(pm.response.text().split(\"\\n\")).to.not.include(\"izolare.bin\"));"
+      ] } }]
+    },
+    {
+      "name": "20 admin1 nu poate descarca fisierul lui alice",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files/izolare.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"404\", () => pm.response.to.have.status(404));"
+      ] } }]
+    },
+    {
+      "name": "21 admin1 nu poate sterge fisierul lui alice",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/files/izolare.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"404\", () => pm.response.to.have.status(404));"
+      ] } }]
+    },
+    {
+      "name": "22 admin1 urca acelasi nume (13MB)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/files/izolare.bin",
+        "body": { "mode": "file", "file": { "src": "/Users/sebitopa/Projects/AN4/sem1/scd/MaglevS3/test_files/test13mb.bin" } }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"201\", () => pm.response.to.have.status(201));"
+      ] } }]
+    },
+    {
+      "name": "23 login alice din nou",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{tokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "maglev-cli" },
+          { "key": "username", "value": "alice" },
+          { "key": "password", "value": "alice" }
+        ] }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set(\"token\", pm.response.json().access_token);"
+      ] } }]
+    },
+    {
+      "name": "24 alice primeste tot versiunea ei (10MB)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files/izolare.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.test(\"10MB, nu 13MB\", () => pm.expect(pm.response.stream.length).to.eql(10485760));"
+      ] } }]
+    },
+    {
+      "name": "25 alice sterge izolare.bin",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/files/izolare.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"204\", () => pm.response.to.have.status(204));"
+      ] } }]
+    },
+    {
+      "name": "26 login admin1 din nou",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{tokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "maglev-cli" },
+          { "key": "username", "value": "admin1" },
+          { "key": "password", "value": "admin1" }
+        ] }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set(\"token\", pm.response.json().access_token);"
+      ] } }]
+    },
+    {
+      "name": "27 admin1 isi sterge izolare.bin",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/files/izolare.bin" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"204\", () => pm.response.to.have.status(204));"
+      ] } }]
+    },
+    {
+      "name": "28 admin1 vede harta shardurilor",
+      "request": { "method": "GET", "url": "{{baseUrl}}/shards" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.test(\"raspuns JSON\", () => pm.response.to.have.header(\"Content-Type\", \"application/json\"));",
+        "const body = pm.response.json();",
+        "pm.test(\"256 de sharduri\", () => pm.expect(body.shards).to.have.lengthOf(256));",
+        "pm.test(\"fiecare shard are 3 noduri diferite\", () => {",
+        "    body.shards.forEach(nodes => pm.expect(new Set(nodes).size).to.eql(3));",
+        "});",
+        "const nodes = Object.keys(body.per_node);",
+        "pm.test(\"5 noduri in harta\", () => pm.expect(nodes).to.have.lengthOf(5));",
+        "pm.test(\"256 * 3 = 768 copii in total\", () => {",
+        "    const total = Object.values(body.per_node).reduce((a, b) => a + b, 0);",
+        "    pm.expect(total).to.eql(768);",
+        "});",
+        "pm.test(\"echilibrat: fiecare nod ~154 de sharduri (+-20%)\", () => {",
+        "    const want = 768 / nodes.length;",
+        "    nodes.forEach(n => pm.expect(body.per_node[n]).to.be.within(want * 0.8, want * 1.2));",
+        "});",
+        "pm.collectionVariables.set(\"shardMap\", JSON.stringify(body.shards));"
+      ] } }]
+    },
+    {
+      "name": "29 login alice",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{tokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "maglev-cli" },
+          { "key": "username", "value": "alice" },
+          { "key": "password", "value": "alice" }
+        ] }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set(\"token\", pm.response.json().access_token);"
+      ] } }]
+    },
+    {
+      "name": "30 alice nu are voie la /shards",
+      "request": { "method": "GET", "url": "{{baseUrl}}/shards" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"403\", () => pm.response.to.have.status(403));"
+      ] } }]
+    },
+    {
+      "name": "31 /shards fara token",
+      "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/shards" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"401\", () => pm.response.to.have.status(401));"
+      ] } }]
+    },
+    {
+      "name": "32 alice urca chunks.bin (10MB)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/files/chunks.bin",
+        "body": { "mode": "file", "file": { "src": "/Users/sebitopa/Projects/AN4/sem1/scd/MaglevS3/test_files/test10mb.bin" } }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"201\", () => pm.response.to.have.status(201));"
+      ] } }]
+    },
+    {
+      "name": "33 unde stau chunk-urile lui chunks.bin",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files/chunks.bin/chunks" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"200\", () => pm.response.to.have.status(200));",
+        "const chunks = pm.response.json();",
+        "pm.test(\"3 chunk-uri (4MB + 4MB + 2MB)\", () => pm.expect(chunks).to.have.lengthOf(3));",
+        "pm.test(\"idx in ordine 0, 1, 2\", () => pm.expect(chunks.map(c => c.idx)).to.eql([0, 1, 2]));",
+        "pm.test(\"hash SHA-256 in hex (64 caractere)\", () => {",
+        "    chunks.forEach(c => pm.expect(c.hash).to.match(/^[0-9a-f]{64}$/));",
+        "});",
+        "pm.test(\"shard = primul byte din hash\", () => {",
+        "    chunks.forEach(c => pm.expect(c.shard).to.eql(parseInt(c.hash.slice(0, 2), 16)));",
+        "});",
+        "pm.test(\"fiecare chunk are 3 noduri diferite\", () => {",
+        "    chunks.forEach(c => pm.expect(new Set(c.nodes).size).to.eql(3));",
+        "});",
+        "pm.test(\"nodurile coincid cu harta de la /shards\", () => {",
+        "    const map = JSON.parse(pm.collectionVariables.get(\"shardMap\") || \"null\");",
+        "    pm.expect(map, \"ruleaza intai 28\").to.be.an(\"array\");",
+        "    chunks.forEach(c => pm.expect(c.nodes).to.eql(map[c.shard]));",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "34 chunks pentru fisier inexistent",
+      "request": { "method": "GET", "url": "{{baseUrl}}/files/nu-exista.bin/chunks" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"404\", () => pm.response.to.have.status(404));"
+      ] } }]
+    },
+    {
+      "name": "35 chunks fara token",
+      "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/files/chunks.bin/chunks" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test(\"401\", () => pm.response.to.have.status(401));"
+      ] } }]
+    },
+    {
+      "name": "36 cleanup chunks.bin",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/files/chunks.bin" },
       "event": [{ "listen": "test", "script": { "exec": [
         "pm.test(\"204\", () => pm.response.to.have.status(204));"
       ] } }]

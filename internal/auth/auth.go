@@ -4,14 +4,22 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 )
 
 type User struct {
-	ID       string `json:"sub"`
-	Username string `json:"preferred_username"`
+	ID          string `json:"sub"`
+	Username    string `json:"preferred_username"`
+	RealmAccess struct {
+		Roles []string `json:"roles"`
+	} `json:"realm_access"`
+}
+
+func (u *User) IsAdmin() bool {
+	return slices.Contains(u.RealmAccess.Roles, "admin")
 }
 
 type Verifier struct {
